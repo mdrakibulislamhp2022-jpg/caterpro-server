@@ -12,6 +12,7 @@ app.use(express.json());
 app.get("/api/health", (req, res) => res.json({ ok: true, app: "CaterPro" }));
 app.use("/api/categories", categories);
 app.use("/api/packages", packages);
+app.use("/api/bookings", (await import("./routes/bookings.js")).default);
 app.use((req, res) => res.status(404).json({ message: "Route not found" }));
 app.use((err, req, res, next) => {
   console.error(err);
@@ -20,3 +21,4 @@ app.use((err, req, res, next) => {
 
 const port = process.env.PORT || 5000;
 app.listen(port, () => console.log(`Server running on port ${port}`));
+
