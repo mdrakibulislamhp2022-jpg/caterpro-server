@@ -8,28 +8,24 @@ const bookings = db.collection("bookings");
 const payments = db.collection("payments");
 const host = "https://sandbox.sslcommerz.com";
 const keys = () => ({ store_id: process.env.SSL_STORE_ID, store_passwd: process.env.SSL_STORE_PASSWORD });
+const page = (result) => `${process.env.CLIENT_URL}/dashboard/customer/payments?payment=${result}`;
 
 router.post("/init/:id", allow("customer"), async (req, res) => {
   const booking = await bookings.findOne({ _id: toId(req.params.id), customerId: req.user.id, status: "completed", paymentStatus: { $ne: "paid" } });
   if (!booking) return res.status(409).json({ message: "Payment is not available" });
   const user = await db.collection("user").findOne({ _id: toId(req.user.id) });
   const tranId = "CP-" + randomUUID().replaceAll("-", "").slice(0, 24);
-  await payments.insertOne({
-    tranId, bookingId: req.params.id, customerId: booking.customerId, customerName: booking.customerName,
-    managerId: booking.managerId, packageName: booking.packageName, amount: booking.total, status: "pending", createdAt: new Date(),
-  });
+  const { customerId, customerName, managerId, packageName, total } = booking;
+  await payments.insertOne({ tranId, bookingId: req.params.id, customerId, customerName, managerId, packageName, amount: total, status: "pending", createdAt: new Date() });
   const back = `${process.env.SERVER_URL}/api/payments`;
-  const response = await fetch(`${host}/gwprocess/v4/api.php`, {
-    method: "POST",
-    body: new URLSearchParams({
-      ...keys(), total_amount: booking.total, currency: "BDT", tran_id: tranId,
-      success_url: `${back}/success`, fail_url: `${back}/fail`, cancel_url: `${back}/fail`, ipn_url: `${back}/ipn`,
-      cus_name: user.name, cus_email: user.email, cus_phone: booking.phone, cus_add1: booking.location,
-      cus_city: "Dhaka", cus_country: "Bangladesh", shipping_method: "NO",
-      product_name: booking.packageName, product_category: "Catering", product_profile: "general",
-    }),
+  const body = new URLSearchParams({
+    ...keys(), total_amount: total, currency: "BDT", tran_id: tranId,
+    success_url: `${back}/success`, fail_url: `${back}/fail`, cancel_url: `${back}/fail`, ipn_url: `${back}/ipn`,
+    cus_name: user.name, cus_email: user.email, cus_phone: booking.phone, cus_add1: booking.location,
+    cus_city: "Dhaka", cus_country: "Bangladesh", shipping_method: "NO",
+    product_name: packageName, product_category: "Catering", product_profile: "general",
   });
-  const data = await response.json();
+  const data = await (await fetch(`${host}/gwprocess/v4/api.php`, { method: "POST", body })).json();
   if (data.status !== "SUCCESS") {
     await payments.updateOne({ tranId }, { $set: { status: "failed" } });
     return res.status(502).json({ message: data.failedreason || "Gateway error" });
@@ -53,15 +49,12 @@ async function verify({ tran_id, val_id } = {}) {
   return true;
 }
 
-const page = (result) => `${process.env.CLIENT_URL}/dashboard/customer/payments?payment=${result}`;
-
 router.post("/success", async (req, res) => res.redirect(303, page((await verify(req.body)) ? "success" : "failed")));
 router.post("/ipn", async (req, res) => res.sendStatus((await verify(req.body)) ? 200 : 400));
 router.post("/fail", async (req, res) => {
   await payments.updateOne({ tranId: String(req.body?.tran_id), status: "pending" }, { $set: { status: "failed" } });
   res.redirect(303, page("failed"));
 });
-
 router.get("/", allow("customer", "manager", "admin"), async (req, res) => {
   const filter = req.user.role === "admin" ? {} : { [`${req.user.role}Id`]: req.user.id };
   res.json(await payments.find(filter).sort({ createdAt: -1 }).toArray());
