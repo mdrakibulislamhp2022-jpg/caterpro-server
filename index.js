@@ -8,10 +8,12 @@ const { default: packages } = await import("./routes/packages.js");
 const app = express();
 app.use(cors({ origin: process.env.CLIENT_URL, credentials: true }));
 app.use(express.json());
+app.use(express.urlencoded({ extended: true }));
 
 app.get("/api/health", (req, res) => res.json({ ok: true, app: "CaterPro" }));
 app.use("/api/categories", categories);
 app.use("/api/packages", packages);
+app.use("/api/payments", (await import("./routes/payments.js")).default);
 app.use("/api/bookings", (await import("./routes/bookings.js")).default);
 app.use((req, res) => res.status(404).json({ message: "Route not found" }));
 app.use((err, req, res, next) => {
@@ -21,4 +23,5 @@ app.use((err, req, res, next) => {
 
 const port = process.env.PORT || 5000;
 app.listen(port, () => console.log(`Server running on port ${port}`));
+
 
