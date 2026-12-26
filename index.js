@@ -11,6 +11,7 @@ app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
 app.get("/api/health", (req, res) => res.json({ ok: true, app: "CaterPro" }));
+app.get("/api/dbcheck", async (req, res) => { try { const { db } = await import("./db.js"); await db.command({ ping: 1 }); res.json({ db: "connected" }); } catch (e) { res.json({ name: e.name, message: e.message.replace(/\/\/[^@\s]+@/g, "//***@") }); } });
 app.use("/api/categories", categories);
 app.use("/api/packages", packages);
 app.use("/api/contact", (await import("./routes/contact.js")).default);
@@ -33,3 +34,4 @@ app.listen(port, () => console.log(`Server running on port ${port}`));
 
 
 export default app;
+
