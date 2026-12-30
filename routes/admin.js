@@ -47,4 +47,13 @@ router.patch("/users/:id", async (req, res) => {
   res.json({ message: "Updated" });
 });
 
+router.get("/packages", async (req, res) =>
+  res.json(await db.collection("packages").find({ isDeleted: false }).sort({ createdAt: -1 }).toArray()));
+
+router.patch("/packages/:id", async (req, res) => {
+  await db.collection("packages").updateOne({ _id: toId(req.params.id) }, { $set: { isActive: req.body?.isActive === true } });
+  res.json({ message: "Updated" });
+});
+
 export default router;
+
