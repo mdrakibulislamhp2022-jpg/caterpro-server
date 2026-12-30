@@ -16,7 +16,7 @@ router.get("/stats", async (req, res) => {
     db.collection("packages").countDocuments({ isDeleted: false }),
     bookings.countDocuments(),
     bookings.countDocuments({ status: "completed" }),
-    bookings.countDocuments({ status: "completed", paymentStatus: { $ne: "paid" } }),
+    bookings.countDocuments({ status: "completed", paymentStatus: "pending" }),
     bookings.aggregate(group("$status")).toArray(),
     bookings.aggregate([...group("$packageName"), { $sort: { count: -1 } }, { $limit: 5 }]).toArray(),
     db.collection("payments").aggregate([paid, { $group: { _id: { $dateToString: { format: "%Y-%m", date: "$paidAt" } }, amount: { $sum: "$amount" } } }, { $sort: { _id: 1 } }]).toArray(),
@@ -55,5 +55,24 @@ router.patch("/packages/:id", async (req, res) => {
   res.json({ message: "Updated" });
 });
 
+router.patch("/bookings/:id", async (req, res) => {
+  const filter = { _id: toId(req.params.id) };
+  const booking = await bookings.findOne(filter);
+  if (!booking) return res.status(404).json({ message: "Booking not found" });
+  const { action } = req.body ?? {};
+  if (action === "resolve") {
+    await bookings.updateOne(filter, { $unset: { issue: "" } });
+  } else if (action === "cancel" && booking.paymentStatus === "pending") {
+    await bookings.updateOne(filter, { $set: { status: "cancelled" } });
+  } else if (action === "refund" && booking.paymentStatus === "paid") {
+    await db.collection("payments").updateOne({ tranId: booking.paidTranId }, { $set: { status: "refunded", refundedAt: new Date() } });
+    await bookings.updateOne(filter, { $set: { paymentStatus: "refunded" } });
+  } else {
+    return res.status(409).json({ message: "Action not allowed" });
+  }
+  res.json({ message: "Updated" });
+});
+
 export default router;
+
 

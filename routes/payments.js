@@ -11,7 +11,7 @@ const keys = () => ({ store_id: process.env.SSL_STORE_ID, store_passwd: process.
 const page = (result) => `${process.env.CLIENT_URL}/dashboard/customer/payments?payment=${result}`;
 
 router.post("/init/:id", allow("customer"), async (req, res) => {
-  const booking = await bookings.findOne({ _id: toId(req.params.id), customerId: req.user.id, status: "completed", paymentStatus: { $ne: "paid" } });
+  const booking = await bookings.findOne({ _id: toId(req.params.id), customerId: req.user.id, status: "completed", paymentStatus: "pending" });
   if (!booking) return res.status(409).json({ message: "Payment is not available" });
   const user = await db.collection("user").findOne({ _id: toId(req.user.id) });
   const tranId = "CP-" + randomUUID().replaceAll("-", "").slice(0, 24);
@@ -36,14 +36,14 @@ router.post("/init/:id", allow("customer"), async (req, res) => {
 async function verify({ tran_id, val_id } = {}) {
   const tx = await payments.findOne({ tranId: String(tran_id) });
   if (!tx || !val_id) return false;
-  if (tx.status === "paid") return true;
+  if (["paid", "refunded"].includes(tx.status)) return true;
   const query = new URLSearchParams({ ...keys(), val_id, format: "json" });
   const data = await (await fetch(`${host}/validator/api/validationserverAPI.php?${query}`)).json();
   const valid = ["VALID", "VALIDATED"].includes(data.status) && data.tran_id === tx.tranId &&
     data.currency_type === "BDT" && Number(data.amount) === tx.amount;
   if (!valid) return false;
   const filter = { _id: toId(tx.bookingId) };
-  await bookings.updateOne({ ...filter, paymentStatus: { $ne: "paid" } }, { $set: { paymentStatus: "paid", paidTranId: tx.tranId } });
+  await bookings.updateOne({ ...filter, paymentStatus: "pending" }, { $set: { paymentStatus: "paid", paidTranId: tx.tranId } });
   const booking = await bookings.findOne(filter);
   await payments.updateOne({ _id: tx._id }, { $set: { status: "paid", method: data.card_type, paidAt: new Date(), needsRefund: booking.paidTranId !== tx.tranId } });
   return true;
@@ -61,3 +61,4 @@ router.get("/", allow("customer", "manager", "admin"), async (req, res) => {
 });
 
 export default router;
+

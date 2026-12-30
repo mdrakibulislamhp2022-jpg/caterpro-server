@@ -48,4 +48,13 @@ router.patch("/:id/status", allow("customer", "manager"), async (req, res) => {
   res.json({ message: "Updated" });
 });
 
+router.post("/:id/issue", allow("customer"), async (req, res) => {
+  const issue = String(req.body?.text || "").trim().slice(0, 300);
+  if (issue.length < 5) return res.status(400).json({ message: "Describe the issue" });
+  const result = await bookings.updateOne({ _id: toId(req.params.id), customerId: req.user.id }, { $set: { issue } });
+  if (!result.matchedCount) return res.status(404).json({ message: "Booking not found" });
+  res.json({ message: "Reported" });
+});
+
 export default router;
+
