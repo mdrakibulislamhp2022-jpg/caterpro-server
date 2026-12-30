@@ -13,6 +13,7 @@ app.use(express.urlencoded({ extended: true }));
 app.get("/api/health", (req, res) => res.json({ ok: true, app: "CaterPro" }));
 app.use("/api/categories", categories);
 app.use("/api/packages", packages);
+app.use("/api/reviews", (await import("./routes/reviews.js")).default);
 app.use("/api/contact", (await import("./routes/contact.js")).default);
 app.use("/api/chat", (await import("./routes/chat.js")).default);
 app.use("/api/admin", (await import("./routes/admin.js")).default);
@@ -33,4 +34,5 @@ app.listen(port, () => console.log(`Server running on port ${port}`));
 
 
 export default app;
+
 
